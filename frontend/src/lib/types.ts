@@ -97,6 +97,7 @@ export interface AppSettingsPayload {
   cookies_configured: boolean;
   cookies_updated_at: string | null;
   ytdlp_version: string | null;
+  admin_required?: boolean;
 }
 
 export interface HistoryEntry {

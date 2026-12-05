@@ -1,0 +1,58 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: gramtube-backend
+    environment:
+      - GRAMTUBE_TEMP_DIR=/tmp/gramtube
+      - GRAMTUBE_DATA_DIR=/app/data
+      - GRAMTUBE_MAX_CONCURRENT_DOWNLOADS=3
+      - GRAMTUBE_CORS_ORIGINS=${GRAMTUBE_CORS_ORIGINS:-http://localhost}
+      - GRAMTUBE_ADMIN_TOKEN=${GRAMTUBE_ADMIN_TOKEN:-}
+    volumes:
+      - gramtube_data:/app/data
+      - gramtube_tmp:/tmp/gramtube
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-}
+    container_name: gramtube-frontend
+    environment:
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: gramtube-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - GRAMTUBE_DOMAIN=${GRAMTUBE_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - backend
+    restart: unless-stopped
+
+volumes:
+  gramtube_data:
+  gramtube_tmp:
+  caddy_data:
+  caddy_config:

@@ -247,3 +247,38 @@ async def test_batch_info_and_cleanup_expired(client: AsyncClient, monkeypatch, 
     assert removed >= 1
     assert not stale_dir.exists()
 
+
+@pytest.mark.asyncio
+async def test_admin_token_protects_settings_and_history_deletes(client: AsyncClient):
+    prev = settings.admin_token
+    settings.admin_token = "super-secret-admin-key"
+    try:
+        s_get = await client.get("/api/settings")
+        assert s_get.status_code == 200
+        assert s_get.json()["admin_required"] is True
+        assert "super-secret-admin-key" not in s_get.text
+
+        unauth = await client.put(
+            "/api/settings",
+            json={"default_quality": "720p", "filename_template": "{title} - {quality}"},
+        )
+        assert unauth.status_code == 401
+
+        unauth_del = await client.delete("/api/history")
+        assert unauth_del.status_code == 401
+
+        auth = await client.put(
+            "/api/settings",
+            json={"default_quality": "720p", "filename_template": "{title} - {quality}"},
+            headers={"X-Admin-Token": "super-secret-admin-key"},
+        )
+        assert auth.status_code == 200
+
+        auth_del = await client.delete(
+            "/api/history",
+            headers={"X-Admin-Token": "super-secret-admin-key"},
+        )
+        assert auth_del.status_code == 200
+    finally:
+        settings.admin_token = prev
+

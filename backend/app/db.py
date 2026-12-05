@@ -53,6 +53,7 @@ async def get_app_settings(ytdlp_version: str | None = None) -> AppSettingsPaylo
         cookies_configured=cookies_exists,
         cookies_updated_at=data.get("cookies_updated_at") if cookies_exists else None,
         ytdlp_version=ytdlp_version,
+        admin_required=bool(settings.admin_token.strip()),
     )
 
 

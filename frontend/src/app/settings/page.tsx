@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import {
   deleteCookiesFile,
   fetchSettings,
+  getStoredAdminToken,
   saveSettings,
+  setStoredAdminToken,
   upgradeYtdlp,
   uploadCookiesFile,
+  verifyAdminToken,
 } from "@/lib/api";
 import type { AppSettingsPayload } from "@/lib/types";
 
@@ -16,6 +19,8 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<AppSettingsPayload | null>(null);
   const [defaultQuality, setDefaultQuality] = useState("1080p");
   const [filenameTemplate, setFilenameTemplate] = useState("{title} - {quality}");
+  const [adminToken, setAdminToken] = useState("");
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [updatingYtdlp, setUpdatingYtdlp] = useState(false);
   const [uploadingCookies, setUploadingCookies] = useState(false);
@@ -23,6 +28,11 @@ export default function SettingsPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    const existing = getStoredAdminToken();
+    if (existing) {
+      setAdminToken(existing);
+      setAdminUnlocked(true);
+    }
     fetchSettings()
       .then((data) => {
         setSettings(data);
@@ -33,6 +43,20 @@ export default function SettingsPage() {
         setNotice(err instanceof Error ? err.message.toLowerCase() : "could not load settings.")
       );
   }, []);
+
+  const handleUnlockAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    try {
+      await verifyAdminToken(adminToken);
+      setStoredAdminToken(adminToken);
+      setAdminUnlocked(true);
+      setNotice("admin token verified for this session.");
+    } catch (err) {
+      setAdminUnlocked(false);
+      setNotice(err instanceof Error ? err.message.toLowerCase() : "invalid admin token.");
+    }
+  };
 
   const handleSavePrefs = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,6 +140,37 @@ export default function SettingsPage() {
         <div className="border border-dashed border-[var(--ink)] p-2.5 text-xs text-[var(--ink)]">
           [OK] {notice}
         </div>
+      )}
+
+      {settings?.admin_required && (
+        <form
+          onSubmit={handleUnlockAdmin}
+          className="space-y-3 border-t border-dashed border-[var(--border)] pt-5"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
+              00. ADMIN ACCESS
+            </span>
+            <span className="text-[11px] text-[var(--ink)]">
+              {adminUnlocked ? "[unlocked]" : "[locked]"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 border-b border-dashed border-[var(--border)] pb-2">
+            <input
+              type="password"
+              value={adminToken}
+              onChange={(e) => setAdminToken(e.target.value)}
+              placeholder="enter GRAMTUBE_ADMIN_TOKEN"
+              className="w-full bg-transparent py-1 text-xs text-[var(--ink)] focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="shrink-0 rounded-[2px] bg-[var(--accent)] px-3 py-1 text-[11px] font-medium text-[var(--accent-ink)] cursor-pointer"
+            >
+              unlock
+            </button>
+          </div>
+        </form>
       )}
 
       {/* Cookies */}

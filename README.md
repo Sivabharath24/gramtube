@@ -56,11 +56,18 @@ Open http://localhost:3000.
 
 Because the backend requires a persistent Python process with `ffmpeg`, `nodejs`, `/tmp/gramtube` storage, SSE streams, and SQLite (`backend/data/gramtube.db`), deploy **both** services:
 
-### Option A: Single VPS (Docker Compose + Caddy)
-1. Clone this repository on an Ubuntu VPS (`git clone ... && cd gramtube`).
-2. Set `GRAMTUBE_CORS_ORIGINS=https://yourdomain.com` and `NEXT_PUBLIC_API_URL=https://yourdomain.com` in `docker-compose.yml`.
-3. Run `docker compose up -d --build`.
-4. Reverse-proxy `/api/*` to `localhost:8000` and `/*` to `localhost:3000` with Caddy/Nginx.
+### Option A: Single VPS with Docker Compose + Caddy (Recommended for Public + Personal Use)
+1. Clone this repository on an Ubuntu VPS (`git clone https://github.com/Sivabharath24/gramtube.git && cd gramtube`).
+2. Copy `.env.example` to `.env` and set your domain + a strong `GRAMTUBE_ADMIN_TOKEN`:
+   ```bash
+   cp .env.example .env
+   nano .env
+   ```
+3. Start the full stack (backend, frontend, and Caddy with automatic HTTPS):
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+4. Open **Settings** on your domain, enter your `GRAMTUBE_ADMIN_TOKEN` under **00. ADMIN ACCESS**, and upload a secondary/burner `cookies.txt` if needed.
 
 ### Option B: PaaS (Railway / Render / Fly.io)
 - **Backend**: Deploy `backend/` via `backend/Dockerfile`, mount a persistent disk at `/app/data`, and set `GRAMTUBE_CORS_ORIGINS`.

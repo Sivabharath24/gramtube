@@ -1,0 +1,14 @@
+{$GRAMTUBE_DOMAIN:localhost} {
+    encode gzip zstd
+
+    # Stream API & SSE download progress without buffering
+    handle /api/* {
+        reverse_proxy backend:8000 {
+            flush_interval -1
+        }
+    }
+
+    handle {
+        reverse_proxy frontend:3000
+    }
+}

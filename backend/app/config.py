@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     rate_limit_requests: int = 40
     rate_limit_window_seconds: int = 60
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    admin_token: str = ""
 
     model_config = SettingsConfigDict(
         env_prefix="GRAMTUBE_",

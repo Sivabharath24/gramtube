@@ -14,11 +14,27 @@ export function getApiBase(): string {
   return API_BASE;
 }
 
+const ADMIN_TOKEN_KEY = "gramtube-admin-token";
+
+export function getStoredAdminToken(): string {
+  if (typeof window === "undefined") return "";
+  return window.sessionStorage.getItem(ADMIN_TOKEN_KEY) || "";
+}
+
+export function setStoredAdminToken(token: string): void {
+  if (typeof window === "undefined") return;
+  const trimmed = token.trim();
+  if (trimmed) window.sessionStorage.setItem(ADMIN_TOKEN_KEY, trimmed);
+  else window.sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getStoredAdminToken();
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { "X-Admin-Token": token } : {}),
       ...(init?.headers || {}),
     },
   });
@@ -119,6 +135,13 @@ export function getDownloadFileUrl(jobId: string): string {
 
 export async function fetchSettings(): Promise<AppSettingsPayload> {
   return apiFetch<AppSettingsPayload>("/api/settings");
+}
+
+export async function verifyAdminToken(token: string): Promise<{ ok: boolean }> {
+  return apiFetch<{ ok: boolean }>("/api/settings/verify-admin", {
+    method: "POST",
+    headers: { "X-Admin-Token": token.trim() },
+  });
 }
 
 export async function saveSettings(payload: {

@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from ..config import settings
 from ..db import delete_app_setting, get_app_settings, set_app_setting
 from ..models import AppSettingsPayload, AppSettingsUpdate
+from ..security import require_admin
 from ..ytdlp_service import get_ytdlp_version, upgrade_ytdlp_pip
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -17,15 +18,26 @@ async def read_settings() -> AppSettingsPayload:
     return await get_app_settings(ytdlp_version=get_ytdlp_version())
 
 
+@router.post("/verify-admin")
+async def verify_admin(_: None = Depends(require_admin)) -> dict[str, bool]:
+    return {"ok": True}
+
+
 @router.put("", response_model=AppSettingsPayload)
-async def update_settings(payload: AppSettingsUpdate) -> AppSettingsPayload:
+async def update_settings(
+    payload: AppSettingsUpdate,
+    _: None = Depends(require_admin),
+) -> AppSettingsPayload:
     await set_app_setting("default_quality", payload.default_quality.strip() or "1080p")
     await set_app_setting("filename_template", payload.filename_template.strip() or "{title} - {quality}")
     return await get_app_settings(ytdlp_version=get_ytdlp_version())
 
 
 @router.post("/cookies")
-async def upload_cookies(file: UploadFile = File(...)) -> dict[str, object]:
+async def upload_cookies(
+    file: UploadFile = File(...),
+    _: None = Depends(require_admin),
+) -> dict[str, object]:
     """
     Store Netscape-format cookies.txt locally for yt-dlp authentication.
     Contents are never logged or returned by any endpoint.
@@ -49,7 +61,7 @@ async def upload_cookies(file: UploadFile = File(...)) -> dict[str, object]:
 
 
 @router.delete("/cookies")
-async def remove_cookies() -> dict[str, object]:
+async def remove_cookies(_: None = Depends(require_admin)) -> dict[str, object]:
     if settings.cookies_path.exists():
         settings.cookies_path.unlink()
     await delete_app_setting("cookies_updated_at")
@@ -57,7 +69,7 @@ async def remove_cookies() -> dict[str, object]:
 
 
 @router.post("/update-ytdlp")
-async def update_ytdlp() -> dict[str, str]:
+async def update_ytdlp(_: None = Depends(require_admin)) -> dict[str, str]:
     try:
         new_version = await asyncio.to_thread(upgrade_ytdlp_pip)
         return {"status": "updated", "version": new_version}

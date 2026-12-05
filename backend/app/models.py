@@ -129,6 +129,7 @@ class AppSettingsPayload(BaseModel):
     cookies_configured: bool = False
     cookies_updated_at: str | None = None
     ytdlp_version: str | None = None
+    admin_required: bool = False
 
 
 class AppSettingsUpdate(BaseModel):

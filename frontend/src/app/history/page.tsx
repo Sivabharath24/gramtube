@@ -14,6 +14,7 @@ function formatSize(bytes: number | null): string {
 export default function HistoryPage() {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchHistory()
@@ -22,17 +23,32 @@ export default function HistoryPage() {
   }, []);
 
   const handleDelete = async (id: number) => {
-    await deleteHistoryItem(id);
-    setEntries((prev) => prev.filter((item) => item.id !== id));
+    setError(null);
+    try {
+      await deleteHistoryItem(id);
+      setEntries((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message.toLowerCase() : "could not delete.");
+    }
   };
 
   const handleClear = async () => {
-    await clearAllHistory();
-    setEntries([]);
+    setError(null);
+    try {
+      await clearAllHistory();
+      setEntries([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message.toLowerCase() : "could not clear history.");
+    }
   };
 
   return (
     <div className="space-y-6 text-xs">
+      {error && (
+        <div className="border border-dashed border-[var(--ink)] p-2.5 text-xs text-[var(--ink)]">
+          [ERR] {error} (unlock in settings)
+        </div>
+      )}
       <div className="flex items-baseline justify-between gap-3">
         <div>
           <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
