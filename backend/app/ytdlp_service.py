@@ -190,8 +190,8 @@ def clean_video_formats(info: dict[str, Any]) -> list[VideoFormatOption]:
     if best_audio_bytes == 0.0 and duration:
         best_audio_bytes = (128_000.0 / 8.0) * float(duration)
 
-    # Keyed by (height, ext, codec_badge, is_hdr) to avoid duplicate rows per quality
-    buckets: dict[tuple[int, str, str, bool], VideoFormatOption] = {}
+    # Keyed by (height, ext, codec_badge, is_hdr) -> (score, VideoFormatOption)
+    buckets: dict[tuple[int, str, str, bool], tuple[tuple[int, int, float, int], VideoFormatOption]] = {}
 
     for fmt in formats:
         vcodec = fmt.get("vcodec")
@@ -216,31 +216,33 @@ def clean_video_formats(info: dict[str, Any]) -> list[VideoFormatOption]:
         fps = int(round(float(fmt["fps"]))) if fmt.get("fps") else None
         tbr = float(fmt["tbr"]) if fmt.get("tbr") else None
         size_mb = _estimate_size_mb(fmt, duration, best_audio_bytes)
+        direct_https = 0 if "m3u8" in protocol else 1
 
         key = (height_int, target_ext, codec_badge, is_hdr)
         existing = buckets.get(key)
 
-        # Keep the candidate with higher fps, then higher bitrate, or muxed if tied
-        score = (fps or 0, tbr or 0.0, 0 if needs_merge else 1)
-        if existing is not None:
-            existing_score = (existing.fps or 0, existing.tbr or 0.0, 0 if existing.needs_merge else 1)
-            if score <= existing_score:
-                continue
+        # Prefer direct HTTPS DASH over HLS m3u8, then higher fps, higher bitrate, or muxed
+        score = (direct_https, fps or 0, tbr or 0.0, 0 if needs_merge else 1)
+        if existing is not None and score <= existing[0]:
+            continue
 
-        buckets[key] = VideoFormatOption(
-            format_id=str(fmt["format_id"]),
-            quality=f"{height_int}p",
-            height=height_int,
-            fps=fps,
-            ext=target_ext,
-            vcodec=vcodec,
-            acodec=acodec if not needs_merge else "aac",
-            codec_badge=codec_badge,
-            is_hdr=is_hdr,
-            filesize_mb=size_mb,
-            needs_merge=needs_merge,
-            recommended=False,
-            tbr=tbr,
+        buckets[key] = (
+            score,
+            VideoFormatOption(
+                format_id=str(fmt["format_id"]),
+                quality=f"{height_int}p",
+                height=height_int,
+                fps=fps,
+                ext=target_ext,
+                vcodec=vcodec,
+                acodec=acodec if not needs_merge else "aac",
+                codec_badge=codec_badge,
+                is_hdr=is_hdr,
+                filesize_mb=size_mb,
+                needs_merge=needs_merge,
+                recommended=False,
+                tbr=tbr,
+            ),
         )
 
     # Sort descending by resolution, preferring MP4 H.264 first at each resolution
@@ -249,15 +251,21 @@ def clean_video_formats(info: dict[str, Any]) -> list[VideoFormatOption]:
         h264_pref = 1 if opt.codec_badge == "H.264" else 0
         return (opt.height, mp4_pref, h264_pref, opt.fps or 0, opt.tbr or 0.0)
 
-    cleaned = sorted(buckets.values(), key=_sort_key, reverse=True)
+    cleaned = sorted((entry[1] for entry in buckets.values()), key=_sort_key, reverse=True)
 
-    # Mark a recommended default (1080p MP4 H.264 if available, else best MP4)
+    # Mark a recommended default (1080p-class MP4 H.264 if available, else best <=1080p MP4)
     rec_set = False
     for opt in cleaned:
-        if opt.height == 1080 and opt.ext == "mp4" and opt.codec_badge == "H.264":
+        if 1000 <= opt.height <= 1080 and opt.ext == "mp4" and opt.codec_badge == "H.264":
             opt.recommended = True
             rec_set = True
             break
+    if not rec_set:
+        for opt in cleaned:
+            if opt.height <= 1080 and opt.ext == "mp4":
+                opt.recommended = True
+                rec_set = True
+                break
     if not rec_set:
         for opt in cleaned:
             if opt.ext == "mp4":
