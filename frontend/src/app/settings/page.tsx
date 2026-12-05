@@ -1,0 +1,240 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  deleteCookiesFile,
+  fetchSettings,
+  saveSettings,
+  upgradeYtdlp,
+  uploadCookiesFile,
+} from "@/lib/api";
+import type { AppSettingsPayload } from "@/lib/types";
+
+const QUALITY_OPTIONS = ["2160p", "1440p", "1080p", "720p", "480p", "360p"];
+
+export default function SettingsPage() {
+  const [settings, setSettings] = useState<AppSettingsPayload | null>(null);
+  const [defaultQuality, setDefaultQuality] = useState("1080p");
+  const [filenameTemplate, setFilenameTemplate] = useState("{title} - {quality}");
+  const [saving, setSaving] = useState(false);
+  const [updatingYtdlp, setUpdatingYtdlp] = useState(false);
+  const [uploadingCookies, setUploadingCookies] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    fetchSettings()
+      .then((data) => {
+        setSettings(data);
+        setDefaultQuality(data.default_quality);
+        setFilenameTemplate(data.filename_template);
+      })
+      .catch((err) =>
+        setNotice(err instanceof Error ? err.message.toLowerCase() : "could not load settings.")
+      );
+  }, []);
+
+  const handleSavePrefs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setNotice(null);
+    try {
+      const updated = await saveSettings({
+        default_quality: defaultQuality,
+        filename_template: filenameTemplate,
+      });
+      setSettings(updated);
+      setNotice("preferences saved.");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message.toLowerCase() : "failed to save.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCookiesUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingCookies(true);
+    setNotice(null);
+    try {
+      const res = await uploadCookiesFile(file);
+      setSettings((prev) =>
+        prev
+          ? {
+              ...prev,
+              cookies_configured: res.cookies_configured,
+              cookies_updated_at: res.cookies_updated_at,
+            }
+          : prev
+      );
+      setNotice("cookies.txt saved on server.");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message.toLowerCase() : "cookie upload failed.");
+    } finally {
+      setUploadingCookies(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleDeleteCookies = async () => {
+    setNotice(null);
+    try {
+      await deleteCookiesFile();
+      setSettings((prev) =>
+        prev ? { ...prev, cookies_configured: false, cookies_updated_at: null } : prev
+      );
+      setNotice("cookies.txt removed.");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message.toLowerCase() : "could not remove cookies.");
+    }
+  };
+
+  const handleUpdateYtdlp = async () => {
+    setUpdatingYtdlp(true);
+    setNotice(null);
+    try {
+      const res = await upgradeYtdlp();
+      setSettings((prev) => (prev ? { ...prev, ytdlp_version: res.version } : prev));
+      setNotice(`yt-dlp updated to ${res.version}.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message.toLowerCase() : "yt-dlp upgrade failed.");
+    } finally {
+      setUpdatingYtdlp(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 text-xs">
+      <div>
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
+          CONFIG SLIP
+        </p>
+        <p className="mt-1 text-sm text-[var(--ink)]">settings.</p>
+      </div>
+
+      {notice && (
+        <div className="border border-dashed border-[var(--ink)] p-2.5 text-xs text-[var(--ink)]">
+          [OK] {notice}
+        </div>
+      )}
+
+      {/* Cookies */}
+      <section className="space-y-3 border-t border-dashed border-[var(--border)] pt-5">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
+            01. COOKIES.TXT
+          </span>
+          <span className="text-[11px] text-[var(--ink)]">
+            {settings?.cookies_configured ? "[configured]" : "[none]"}
+          </span>
+        </div>
+
+        <p className="leading-relaxed text-[var(--muted)]">
+          needed for instagram stories or age-gated youtube links. stored locally on the server, never logged or returned.
+        </p>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".txt,text/plain"
+            onChange={(e) => handleCookiesUpload(e.target.files?.[0])}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={uploadingCookies}
+            onClick={() => fileInputRef.current?.click()}
+            className="rounded-[2px] bg-[var(--accent)] px-3 py-1.5 text-[11px] font-medium text-[var(--accent-ink)] hover:opacity-90 disabled:opacity-45 cursor-pointer"
+          >
+            {uploadingCookies
+              ? "uploading..."
+              : settings?.cookies_configured
+              ? "replace cookies.txt"
+              : "upload cookies.txt"}
+          </button>
+
+          {settings?.cookies_configured && (
+            <button
+              type="button"
+              onClick={handleDeleteCookies}
+              className="text-[11px] text-[var(--muted)] underline underline-offset-4 hover:text-[var(--ink)] cursor-pointer"
+            >
+              remove
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Preferences */}
+      <form
+        onSubmit={handleSavePrefs}
+        className="space-y-4 border-t border-dashed border-[var(--border)] pt-5"
+      >
+        <span className="block text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
+          02. DEFAULTS
+        </span>
+
+        <div className="space-y-3">
+          <label className="flex items-baseline justify-between gap-4">
+            <span className="text-[var(--muted)]">preferred quality</span>
+            <select
+              value={defaultQuality}
+              onChange={(e) => setDefaultQuality(e.target.value)}
+              className="border-b border-dashed border-[var(--border)] bg-[var(--paper)] py-1 text-right text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+            >
+              {QUALITY_OPTIONS.map((q) => (
+                <option key={q} value={q}>
+                  {q}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block space-y-1">
+            <span className="block text-[var(--muted)]">filename template</span>
+            <input
+              type="text"
+              value={filenameTemplate}
+              onChange={(e) => setFilenameTemplate(e.target.value)}
+              placeholder="{title} - {quality}"
+              className="w-full border-b border-dashed border-[var(--border)] bg-transparent py-1 text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+            />
+            <span className="block text-[10px] text-[var(--muted)]">
+              tokens: {"{title}"} {"{quality}"} {"{platform}"}
+            </span>
+          </label>
+        </div>
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded-[2px] border border-[var(--ink)] px-3 py-1.5 text-[11px] text-[var(--ink)] hover:bg-[var(--ink)] hover:text-[var(--paper)] transition-colors cursor-pointer"
+        >
+          {saving ? "saving..." : "[save preferences]"}
+        </button>
+      </form>
+
+      {/* Engine */}
+      <section className="flex flex-wrap items-baseline justify-between gap-3 border-t border-dashed border-[var(--border)] pt-5">
+        <div className="space-y-1">
+          <span className="block text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
+            03. ENGINE
+          </span>
+          <p className="text-[var(--ink)] tabular-nums">
+            yt-dlp {settings?.ytdlp_version || "..."}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={updatingYtdlp}
+          onClick={handleUpdateYtdlp}
+          className="rounded-[2px] bg-[var(--accent)] px-3 py-1.5 text-[11px] font-medium text-[var(--accent-ink)] hover:opacity-90 disabled:opacity-45 cursor-pointer"
+        >
+          {updatingYtdlp ? "updating..." : "update yt-dlp"}
+        </button>
+      </section>
+    </div>
+  );
+}

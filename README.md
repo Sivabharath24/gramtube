@@ -1,0 +1,85 @@
+# gramtube
+
+A minimal, ad-free **YouTube** and **Instagram** downloader styled like a printed thermal receipt—built with Next.js (App Router), Tailwind CSS, Framer Motion, FastAPI, `yt-dlp`, and `ffmpeg`.
+
+## Features
+
+- **Receipt UI**: Narrow `640px` paper slip (`#f2efe9` light mode default / `#0e0e0e` dark mode) with signal-orange (`#ff5a1f`) accents, `JetBrains Mono` typography, halftone B&W thumbnails (color on hover), dotted-leader format rows, inline codec toggles, checkbox extras, and a deterministic barcode footer.
+- **YouTube**: Videos up to 4K HDR, `H.264` / `VP9` / `AV1` codec switches, `★ pick` recommendation, audio extraction (`MP3 320/192/128`, `M4A`, `Opus`), playlists with `[x]` selection, optional clip trimming, thumbnails, and SRT subtitles.
+- **Instagram**: Reels, posts, multi-slide carousels (individual downloads + `download all as zip`), and stories (with `cookies.txt`).
+- **Print Queue & History**: Async job queue (max 3 concurrent downloads) with SSE block-character progress bar (`[████████████████] 100%`), rotated `PAID` stamp, SQLite receipt spike history (`/history`), and 30-minute auto-cleanup of `/tmp/gramtube`.
+- **Settings & Safety**: Local `cookies.txt` management (never exposed or logged), default quality & filename template, one-click `yt-dlp` upgrade, per-IP rate limiting, and strict URL validation (`youtube.com`, `youtu.be`, `instagram.com`).
+
+---
+
+## Run with Docker Compose (Recommended)
+
+Docker Compose installs `ffmpeg`, `nodejs` (for YouTube JS extraction), Python dependencies, and builds the Next.js frontend automatically.
+
+```bash
+docker compose up --build -d
+```
+
+- Frontend: http://localhost:3000
+- Backend API: http://localhost:8000 (`GET /api/health`)
+
+---
+
+## Run Locally Without Docker
+
+### 1. Backend
+
+```bash
+cd backend
+python -m venv .venv
+# Windows: .\.venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+> `imageio-ffmpeg` is included in `requirements.txt` as an automatic fallback when `ffmpeg` is not installed globally on your `PATH`.
+
+### 2. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:3000.
+
+---
+
+## Hosting
+
+Because the backend requires a persistent Python process with `ffmpeg`, `nodejs`, `/tmp/gramtube` storage, SSE streams, and SQLite (`backend/data/gramtube.db`), deploy **both** services:
+
+### Option A: Single VPS (Docker Compose + Caddy)
+1. Clone this repository on an Ubuntu VPS (`git clone ... && cd gramtube`).
+2. Set `GRAMTUBE_CORS_ORIGINS=https://yourdomain.com` and `NEXT_PUBLIC_API_URL=https://yourdomain.com` in `docker-compose.yml`.
+3. Run `docker compose up -d --build`.
+4. Reverse-proxy `/api/*` to `localhost:8000` and `/*` to `localhost:3000` with Caddy/Nginx.
+
+### Option B: PaaS (Railway / Render / Fly.io)
+- **Backend**: Deploy `backend/` via `backend/Dockerfile`, mount a persistent disk at `/app/data`, and set `GRAMTUBE_CORS_ORIGINS`.
+- **Frontend**: Deploy `frontend/` with `NEXT_PUBLIC_API_URL` pointing to your backend URL.
+
+> **Note:** Cloud/datacenter IPs often trigger YouTube/Instagram bot checks. Upload a Netscape-format `cookies.txt` in **Settings** and keep public deployments behind authentication (e.g., Cloudflare Access or reverse-proxy basic auth).
+
+---
+
+## Exporting `cookies.txt` & Updating `yt-dlp`
+
+- **Cookies**: Export Netscape-format cookies from your browser (e.g. *Get cookies.txt LOCALLY*) and upload via **Settings → 01. COOKIES.TXT**.
+- **Update yt-dlp**: Click **update yt-dlp** in **Settings**, or run `pip install --upgrade yt-dlp` (`docker compose exec backend pip install --upgrade yt-dlp && docker compose restart backend`).
+
+---
+
+## Tests
+
+```bash
+cd backend
+pytest -v
+```
