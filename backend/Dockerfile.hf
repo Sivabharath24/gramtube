@@ -2,8 +2,11 @@
 FROM python:3.11-slim
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ffmpeg nodejs curl && \
+    apt-get install -y --no-install-recommends ffmpeg curl && \
     rm -rf /var/lib/apt/lists/*
+
+COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
+COPY --from=node:22-slim /usr/local/bin/node /usr/local/bin/node
 
 RUN useradd -m -u 1000 user
 

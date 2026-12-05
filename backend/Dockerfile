@@ -1,11 +1,14 @@
 # Gramtube Backend Dockerfile
 FROM python:3.11-slim
 
-# Install ffmpeg (required by yt-dlp for merging streams, audio extraction, and trimming),
-# nodejs (for yt-dlp YouTube JS extraction), and curl for container healthcheck
+# Install ffmpeg (required by yt-dlp for merging streams, audio extraction, and trimming)
+# and curl for container healthcheck, plus Deno & Node 22 for yt-dlp YouTube JS extraction (EJS)
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ffmpeg nodejs curl && \
+    apt-get install -y --no-install-recommends ffmpeg curl && \
     rm -rf /var/lib/apt/lists/*
+
+COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
+COPY --from=node:22-slim /usr/local/bin/node /usr/local/bin/node
 
 WORKDIR /app
 

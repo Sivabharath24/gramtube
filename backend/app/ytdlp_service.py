@@ -102,8 +102,8 @@ def _base_ytdlp_opts() -> dict[str, Any]:
         "retries": 3,
         "fragment_retries": 3,
         "nocheckcertificate": False,
-        # Enable Node.js as JS runtime for YouTube player signature extraction (EJS)
-        "js_runtimes": {"node": {}},
+        # Enable Deno (Docker/Render) and Node.js as JS runtimes for YouTube EJS extraction
+        "js_runtimes": {"deno": {}, "node": {}},
         # Allow yt-dlp to fetch the official EJS challenge solver script if needed for all HD/4K formats
         "remote_components": ["ejs:github"],
     }
@@ -888,7 +888,7 @@ def download_carousel_zip_sync(
 def upgrade_ytdlp_pip() -> str:
     """Upgrade yt-dlp using pip in the current Python environment and return the new version."""
     proc = subprocess.run(
-        [sys.executable, "-m", "pip", "install", "--upgrade", "yt-dlp"],
+        [sys.executable, "-m", "pip", "install", "--upgrade", "yt-dlp[default]"],
         capture_output=True,
         text=True,
         timeout=120,
