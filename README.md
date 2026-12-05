@@ -98,7 +98,7 @@ This starts the backend, production frontend, a unified reverse proxy on `127.0.
 
 ## Exporting `cookies.txt` & Updating `yt-dlp`
 
-- **Cookies**: Export Netscape-format cookies from your browser (e.g. *Get cookies.txt LOCALLY*) and upload via **Settings → 01. COOKIES.TXT**.
+- **Cookies**: Export Netscape-format cookies from your browser (e.g. *Get cookies.txt LOCALLY*) and upload via **Settings → 01. COOKIES.TXT**. For ephemeral cloud hosts like Render Free, set `GRAMTUBE_COOKIES_B64` (base64-encoded `cookies.txt`) in your Render Environment Variables so cookies persist across restarts.
 - **Update yt-dlp**: Click **update yt-dlp** in **Settings**, or run `pip install --upgrade yt-dlp` (`docker compose exec backend pip install --upgrade yt-dlp && docker compose restart backend`).
 
 ---

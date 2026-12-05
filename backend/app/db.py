@@ -46,7 +46,11 @@ async def get_app_settings(ytdlp_version: str | None = None) -> AppSettingsPaylo
         cursor = await db.execute("SELECT key, value FROM app_settings")
         rows = await cursor.fetchall()
     data = {k: v for k, v in rows}
-    cookies_exists = settings.cookies_path.is_file() and settings.cookies_path.stat().st_size > 0
+    render_secret = Path("/etc/secrets/cookies.txt")
+    cookies_exists = (
+        (settings.cookies_path.is_file() and settings.cookies_path.stat().st_size > 0)
+        or (render_secret.is_file() and render_secret.stat().st_size > 0)
+    )
     return AppSettingsPayload(
         default_quality=data.get("default_quality", DEFAULT_QUALITY),
         filename_template=data.get("filename_template", DEFAULT_TEMPLATE),

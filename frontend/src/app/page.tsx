@@ -6,6 +6,7 @@ import {
   fetchBatchMediaInfo,
   fetchMediaInfo,
   fetchSettings,
+  getApiBase,
   startBatchDownloadJobs,
   startDownloadJob,
   startZipDownloadJob,
@@ -53,6 +54,8 @@ function HomeContent() {
   const [defaultQuality, setDefaultQuality] = useState("1080p");
 
   useEffect(() => {
+    // Pre-warm backend (wakes free-tier Render instance while user pastes a link)
+    fetch(`${getApiBase()}/api/health`).catch(() => {});
     fetchSettings()
       .then((s) => setDefaultQuality(s.default_quality || "1080p"))
       .catch(() => {});

@@ -71,6 +71,16 @@ def _resolve_ffmpeg_path() -> str | None:
     return None
 
 
+def _active_cookies_path() -> Path | None:
+    """Check user-uploaded cookies.txt first, then Render Secret Files mount."""
+    if settings.cookies_path.is_file() and settings.cookies_path.stat().st_size > 0:
+        return settings.cookies_path
+    render_secret = Path("/etc/secrets/cookies.txt")
+    if render_secret.is_file() and render_secret.stat().st_size > 0:
+        return render_secret
+    return None
+
+
 def _base_ytdlp_opts() -> dict[str, Any]:
     """
     Build base yt-dlp options shared across info extraction and downloading:
@@ -80,7 +90,7 @@ def _base_ytdlp_opts() -> dict[str, Any]:
     - geo_bypass: allow yt-dlp's built-in geo-bypass headers when permitted.
     - socket_timeout / retries: prevent hanging connections on slow CDNs.
     - ffmpeg_location: explicit ffmpeg binary path (system or imageio-ffmpeg fallback).
-    - cookiefile: attached automatically when user uploaded a cookies.txt in Settings.
+    - cookiefile: attached automatically when user uploaded a cookies.txt in Settings or Secret Files.
     """
     opts: dict[str, Any] = {
         "quiet": True,
@@ -100,9 +110,10 @@ def _base_ytdlp_opts() -> dict[str, Any]:
     ffmpeg_bin = _resolve_ffmpeg_path()
     if ffmpeg_bin:
         opts["ffmpeg_location"] = ffmpeg_bin
-    if settings.cookies_path.is_file() and settings.cookies_path.stat().st_size > 0:
+    cookie_file = _active_cookies_path()
+    if cookie_file is not None:
         # Passed directly to yt-dlp; never logged or returned in API responses
-        opts["cookiefile"] = str(settings.cookies_path)
+        opts["cookiefile"] = str(cookie_file)
     return opts
 
 
@@ -342,6 +353,31 @@ def _pick_thumbnail(data: dict[str, Any]) -> str | None:
     return None
 
 
+def _extract_with_yt_fallback(opts: dict[str, Any], url: str, *, download: bool) -> dict[str, Any] | None:
+    """
+    Run yt-dlp extract_info; if YouTube rejects the default web client on a cloud IP
+    with a bot/sign-in error and no cookies are configured, retry with alternate clients.
+    """
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            return ydl.extract_info(url, download=download)
+    except Exception as exc:
+        lower = str(exc).lower()
+        is_yt = "youtu" in url.lower()
+        if (
+            is_yt
+            and _active_cookies_path() is None
+            and ("not a bot" in lower or "sign in" in lower)
+        ):
+            fallback_opts = dict(opts)
+            fallback_opts["extractor_args"] = {
+                "youtube": {"player_client": ["android_vr", "tv_simply", "ios"]}
+            }
+            with yt_dlp.YoutubeDL(fallback_opts) as ydl:
+                return ydl.extract_info(url, download=download)
+        raise
+
+
 def _extract_info_sync(url: str, platform: PlatformType) -> InfoResponse:
     """
     Synchronously extract metadata without downloading media.
@@ -361,8 +397,7 @@ def _extract_info_sync(url: str, platform: PlatformType) -> InfoResponse:
         if platform == "youtube":
             opts["noplaylist"] = True
 
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=False)
+    info = _extract_with_yt_fallback(opts, url, download=False)
 
     if not info:
         raise RuntimeError("No media information returned.")
@@ -545,8 +580,7 @@ def _download_thumbnail_sync(
     else:
         opts["noplaylist"] = True
 
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=False)
+    info = _extract_with_yt_fallback(opts, url, download=False)
 
     meta = info or {}
     if meta.get("_type") == "playlist" and meta.get("entries"):
@@ -739,8 +773,7 @@ def download_media_sync(
             opts["postprocessors"] = postprocessors
 
         try:
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(url, download=True)
+            info = _extract_with_yt_fallback(opts, url, download=True)
             break
         except Exception as exc:
             last_err = exc
