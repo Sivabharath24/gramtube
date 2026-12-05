@@ -7,11 +7,24 @@ import type {
   JobStatusResponse,
 } from "./types";
 
-const rawApiUrl = process.env.NEXT_PUBLIC_API_URL;
-const API_BASE = (rawApiUrl !== undefined ? rawApiUrl : "http://localhost:8000").replace(/\/$/, "");
+function resolveApiBase(): string {
+  const rawApiUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (rawApiUrl !== undefined) {
+    return rawApiUrl.replace(/\/$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const { hostname, port, protocol } = window.location;
+    if ((hostname === "localhost" || hostname === "127.0.0.1") && port === "3000") {
+      return `${protocol}//${hostname}:8000`;
+    }
+    // Use same-origin (/api/*) when served behind proxy, tunnel, or Caddy
+    return "";
+  }
+  return "http://localhost:8000";
+}
 
 export function getApiBase(): string {
-  return API_BASE;
+  return resolveApiBase();
 }
 
 const ADMIN_TOKEN_KEY = "gramtube-admin-token";
@@ -30,7 +43,7 @@ export function setStoredAdminToken(token: string): void {
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getStoredAdminToken();
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     ...init,
     headers: {
       ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
@@ -107,7 +120,7 @@ export function subscribeJobProgress(
   onUpdate: (status: JobStatusResponse) => void,
   onError?: () => void
 ): () => void {
-  const es = new EventSource(`${API_BASE}/api/progress/${encodeURIComponent(jobId)}?stream=1`);
+  const es = new EventSource(`${getApiBase()}/api/progress/${encodeURIComponent(jobId)}?stream=1`);
 
   es.onmessage = (event) => {
     try {
@@ -130,7 +143,7 @@ export function subscribeJobProgress(
 }
 
 export function getDownloadFileUrl(jobId: string): string {
-  return `${API_BASE}/api/file/${encodeURIComponent(jobId)}`;
+  return `${getApiBase()}/api/file/${encodeURIComponent(jobId)}`;
 }
 
 export async function fetchSettings(): Promise<AppSettingsPayload> {

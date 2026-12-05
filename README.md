@@ -73,6 +73,14 @@ Because the backend requires a persistent Python process with `ffmpeg`, `nodejs`
 - **Backend**: Deploy `backend/` via `backend/Dockerfile`, mount a persistent disk at `/app/data`, and set `GRAMTUBE_CORS_ORIGINS`.
 - **Frontend**: Deploy `frontend/` with `NEXT_PUBLIC_API_URL` pointing to your backend URL.
 
+### Option C: Instant Public URL from Your PC (Cloudflare Tunnel)
+With [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) installed, run:
+```powershell
+$env:GRAMTUBE_ADMIN_TOKEN = "your-secret-token"
+.\scripts\start-public.ps1
+```
+This starts the backend, production frontend, a unified reverse proxy on `127.0.0.1:8080`, and a live `https://*.trycloudflare.com` URL.
+
 > **Note:** Cloud/datacenter IPs often trigger YouTube/Instagram bot checks. Upload a Netscape-format `cookies.txt` in **Settings** and keep public deployments behind authentication (e.g., Cloudflare Access or reverse-proxy basic auth).
 
 ---
