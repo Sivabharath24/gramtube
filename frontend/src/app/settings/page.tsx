@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import {
   deleteCookiesFile,
   fetchSettings,
+  getApiBase,
   getStoredAdminToken,
+  getStoredApiUrlOverride,
   saveSettings,
   setStoredAdminToken,
+  setStoredApiUrlOverride,
   upgradeYtdlp,
   uploadCookiesFile,
   verifyAdminToken,
@@ -21,6 +24,7 @@ export default function SettingsPage() {
   const [filenameTemplate, setFilenameTemplate] = useState("{title} - {quality}");
   const [adminToken, setAdminToken] = useState("");
   const [adminUnlocked, setAdminUnlocked] = useState(false);
+  const [apiUrlOverride, setApiUrlOverride] = useState("");
   const [saving, setSaving] = useState(false);
   const [updatingYtdlp, setUpdatingYtdlp] = useState(false);
   const [uploadingCookies, setUploadingCookies] = useState(false);
@@ -28,6 +32,7 @@ export default function SettingsPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    setApiUrlOverride(getStoredApiUrlOverride());
     const existing = getStoredAdminToken();
     if (existing) {
       setAdminToken(existing);
@@ -290,6 +295,39 @@ export default function SettingsPage() {
           {updatingYtdlp ? "updating..." : "update yt-dlp"}
         </button>
       </section>
+
+      {/* Backend API Endpoint Override (handy on GitHub Pages) */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setStoredApiUrlOverride(apiUrlOverride);
+          setNotice("backend url saved. reloading...");
+          window.location.reload();
+        }}
+        className="space-y-3 border-t border-dashed border-[var(--border)] pt-5"
+      >
+        <span className="block text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
+          04. BACKEND API URL (OPTIONAL OVERRIDE)
+        </span>
+        <p className="text-[var(--muted)]">
+          current: <span className="text-[var(--ink)]">{getApiBase() || "same-origin (/api)"}</span>
+        </p>
+        <div className="flex items-center gap-2 border-b border-dashed border-[var(--border)] pb-2">
+          <input
+            type="url"
+            value={apiUrlOverride}
+            onChange={(e) => setApiUrlOverride(e.target.value)}
+            placeholder="https://your-space.hf.space"
+            className="w-full bg-transparent py-1 text-xs text-[var(--ink)] focus:outline-none"
+          />
+          <button
+            type="submit"
+            className="shrink-0 rounded-[2px] border border-[var(--ink)] px-2.5 py-1 text-[11px] text-[var(--ink)] hover:bg-[var(--ink)] hover:text-[var(--paper)] cursor-pointer"
+          >
+            [apply]
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

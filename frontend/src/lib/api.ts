@@ -7,15 +7,35 @@ import type {
   JobStatusResponse,
 } from "./types";
 
+const API_URL_STORAGE_KEY = "gramtube-api-url";
+
+export function getStoredApiUrlOverride(): string {
+  if (typeof window === "undefined") return "";
+  return (window.localStorage.getItem(API_URL_STORAGE_KEY) || "").trim().replace(/\/$/, "");
+}
+
+export function setStoredApiUrlOverride(url: string): void {
+  if (typeof window === "undefined") return;
+  const cleaned = url.trim().replace(/\/$/, "");
+  if (cleaned) window.localStorage.setItem(API_URL_STORAGE_KEY, cleaned);
+  else window.localStorage.removeItem(API_URL_STORAGE_KEY);
+}
+
 function resolveApiBase(): string {
+  const override = getStoredApiUrlOverride();
+  if (override) return override;
+
   const rawApiUrl = process.env.NEXT_PUBLIC_API_URL;
-  if (rawApiUrl !== undefined) {
-    return rawApiUrl.replace(/\/$/, "");
+  if (rawApiUrl !== undefined && rawApiUrl.trim() !== "") {
+    return rawApiUrl.trim().replace(/\/$/, "");
   }
   if (typeof window !== "undefined") {
     const { hostname, port, protocol } = window.location;
     if ((hostname === "localhost" || hostname === "127.0.0.1") && port === "3000") {
       return `${protocol}//${hostname}:8000`;
+    }
+    if (rawApiUrl !== undefined) {
+      return "";
     }
     // Use same-origin (/api/*) when served behind proxy, tunnel, or Caddy
     return "";

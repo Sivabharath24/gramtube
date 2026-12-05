@@ -81,6 +81,17 @@ $env:GRAMTUBE_ADMIN_TOKEN = "your-secret-token"
 ```
 This starts the backend, production frontend, a unified reverse proxy on `127.0.0.1:8080`, and a live `https://*.trycloudflare.com` URL.
 
+### Option D: 100% Free (No Credit Card) — GitHub Pages + Hugging Face Spaces
+1. **Enable GitHub Pages**:
+   - In your GitHub repo **Settings → Pages**, set **Source** to **GitHub Actions**.
+   - [pages.yml](.github/workflows/pages.yml) builds `frontend/` automatically and publishes to `https://sivabharath24.github.io/gramtube/`.
+2. **Deploy Backend on Hugging Face Spaces (Free Docker SDK)**:
+   - Create a free Space at https://huggingface.co/new-space → select **Docker** (Blank).
+   - Upload `backend/` (renaming `Dockerfile.hf` to `Dockerfile`) or sync from GitHub, and add a Space Secret `GRAMTUBE_ADMIN_TOKEN`.
+   - Copy your Space URL (e.g. `https://yourname-gramtube-api.hf.space`).
+3. **Connect Frontend to Backend**:
+   - In GitHub repo **Settings → Secrets and variables → Actions → Variables**, add `NEXT_PUBLIC_API_URL` = your Space URL and re-run the **Deploy Gramtube Frontend to GitHub Pages** workflow (or paste it in **Settings → 04. BACKEND API URL** in the UI).
+
 > **Note:** Cloud/datacenter IPs often trigger YouTube/Instagram bot checks. Upload a Netscape-format `cookies.txt` in **Settings** and keep public deployments behind authentication (e.g., Cloudflare Access or reverse-proxy basic auth).
 
 ---
