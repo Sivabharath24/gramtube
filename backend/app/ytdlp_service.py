@@ -355,8 +355,8 @@ def _pick_thumbnail(data: dict[str, Any]) -> str | None:
 
 def _extract_with_yt_fallback(opts: dict[str, Any], url: str, *, download: bool) -> dict[str, Any] | None:
     """
-    Run yt-dlp extract_info; if YouTube rejects the default web client on a cloud IP
-    with a bot/sign-in error and no cookies are configured, retry with alternate clients.
+    Run yt-dlp extract_info; on YouTube failures caused by cloud IP bot checks
+    or cookie/TV-client reload errors, retry with compatible fallback player clients.
     """
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
@@ -364,17 +364,32 @@ def _extract_with_yt_fallback(opts: dict[str, Any], url: str, *, download: bool)
     except Exception as exc:
         lower = str(exc).lower()
         is_yt = "youtu" in url.lower()
-        if (
-            is_yt
-            and _active_cookies_path() is None
-            and ("not a bot" in lower or "sign in" in lower)
-        ):
+        if not is_yt:
+            raise
+
+        has_cookies = _active_cookies_path() is not None
+        if not has_cookies and ("not a bot" in lower or "sign in" in lower):
             fallback_opts = dict(opts)
             fallback_opts["extractor_args"] = {
                 "youtube": {"player_client": ["android_vr", "tv_simply", "ios"]}
             }
             with yt_dlp.YoutubeDL(fallback_opts) as ydl:
                 return ydl.extract_info(url, download=download)
+
+        if has_cookies and (
+            "reloaded" in lower
+            or "no video formats" in lower
+            or "sign in" in lower
+            or "requested format" in lower
+        ):
+            # tv/default clients with cookies can hit "page needs to be reloaded"; web_safari/web succeed
+            fallback_opts = dict(opts)
+            fallback_opts["extractor_args"] = {
+                "youtube": {"player_client": ["web_safari", "web", "mweb"]}
+            }
+            with yt_dlp.YoutubeDL(fallback_opts) as ydl:
+                return ydl.extract_info(url, download=download)
+
         raise
 
 

@@ -20,5 +20,6 @@ backend/data/
 data/
 tmp/
 cookies.txt
+*_cookies.txt
 *.sqlite
 *.db
