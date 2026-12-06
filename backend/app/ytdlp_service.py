@@ -388,15 +388,23 @@ def _extract_with_yt_fallback(opts: dict[str, Any], url: str, *, download: bool)
             "reloaded" in lower
             or "no video formats" in lower
             or "sign in" in lower
+            or "not a bot" in lower
             or "requested format" in lower
+            or "cookies" in lower
         ):
-            # tv/default clients with cookies can hit "page needs to be reloaded"; web_safari/web succeed
+            # 1) Try web_safari/web with cookies (fixes TV-client reload errors)
             fallback_opts = dict(opts)
             fallback_opts["extractor_args"] = {
-                "youtube": {"player_client": ["web_safari", "web", "mweb"]}
+                "youtube": {"player_client": ["web_safari", "web"]}
             }
-            with yt_dlp.YoutubeDL(fallback_opts) as ydl:
-                return ydl.extract_info(url, download=download)
+            try:
+                with yt_dlp.YoutubeDL(fallback_opts) as ydl:
+                    return ydl.extract_info(url, download=download)
+            except Exception:
+                # 2) If cookies rotated/expired, retry without cookies (succeeds on clean/residential IPs)
+                no_cookie_opts = {k: v for k, v in opts.items() if k != "cookiefile"}
+                with yt_dlp.YoutubeDL(no_cookie_opts) as ydl:
+                    return ydl.extract_info(url, download=download)
 
         raise
 
