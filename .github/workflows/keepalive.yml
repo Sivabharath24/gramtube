@@ -1,0 +1,16 @@
+name: Keep Render Backend Warm
+
+on:
+  schedule:
+    # Ping every 8 minutes (< Render's 15-minute idle sleep threshold)
+    - cron: "*/8 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake / keep Render API warm
+        run: |
+          API_URL="${{ vars.NEXT_PUBLIC_API_URL || 'https://gramtube-api.onrender.com' }}"
+          curl -fsS --max-time 60 "${API_URL%/}/api/health"

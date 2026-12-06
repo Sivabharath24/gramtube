@@ -399,13 +399,15 @@ def _extract_with_yt_fallback(opts: dict[str, Any], url: str, *, download: bool)
             raise
 
         has_cookies = _active_cookies_path() is not None
-        if not has_cookies and ("not a bot" in lower or "sign in" in lower):
-            fallback_opts = dict(opts)
-            fallback_opts["extractor_args"] = {
-                "youtube": {"player_client": ["android_vr", "tv_simply", "ios"]}
-            }
-            with _open_ytdlp(fallback_opts) as ydl:
-                return ydl.extract_info(url, download=download)
+        if not has_cookies and ("not a bot" in lower or "sign in" in lower or "cookies" in lower):
+            for clients in (["mweb", "web_safari", "web"], ["android_vr", "tv_simply", "ios"]):
+                fallback_opts = dict(opts)
+                fallback_opts["extractor_args"] = {"youtube": {"player_client": clients}}
+                try:
+                    with _open_ytdlp(fallback_opts) as ydl:
+                        return ydl.extract_info(url, download=download)
+                except Exception:
+                    continue
 
         if has_cookies and (
             "reloaded" in lower
@@ -415,28 +417,26 @@ def _extract_with_yt_fallback(opts: dict[str, Any], url: str, *, download: bool)
             or "requested format" in lower
             or "cookies" in lower
         ):
-            # 1) Try web_safari/web with cookies (fixes TV-client reload errors)
+            # 1) Try web_safari/web/mweb with cookies (fixes TV-client reload errors)
             fallback_opts = dict(opts)
             fallback_opts["extractor_args"] = {
-                "youtube": {"player_client": ["web_safari", "web"]}
+                "youtube": {"player_client": ["mweb", "web_safari", "web"]}
             }
             try:
                 with _open_ytdlp(fallback_opts) as ydl:
                     return ydl.extract_info(url, download=download)
             except Exception:
-                # 2) If cookies rotated/expired, retry without cookies on default client
+                # 2) If cookies rotated/expired, retry without cookies using PO-Token clients & mobile fallbacks
                 no_cookie_opts = {k: v for k, v in opts.items() if k != "cookiefile"}
-                try:
-                    with _open_ytdlp(no_cookie_opts) as ydl:
-                        return ydl.extract_info(url, download=download)
-                except Exception:
-                    # 3) Final cookie-free mobile/TV client fallback
-                    no_cookie_fallback = dict(no_cookie_opts)
-                    no_cookie_fallback["extractor_args"] = {
-                        "youtube": {"player_client": ["android_vr", "tv_simply", "ios"]}
-                    }
-                    with _open_ytdlp(no_cookie_fallback) as ydl:
-                        return ydl.extract_info(url, download=download)
+                for clients in (None, ["mweb", "web_safari", "web"], ["android_vr", "tv_simply", "ios"]):
+                    attempt_opts = dict(no_cookie_opts)
+                    if clients is not None:
+                        attempt_opts["extractor_args"] = {"youtube": {"player_client": clients}}
+                    try:
+                        with _open_ytdlp(attempt_opts) as ydl:
+                            return ydl.extract_info(url, download=download)
+                    except Exception:
+                        continue
 
         raise
 
