@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api/history", tags=["history"])
 
 
 @router.get("", response_model=list[HistoryEntry])
-async def get_history() -> list[HistoryEntry]:
+async def get_history(_: None = Depends(require_admin)) -> list[HistoryEntry]:
     return await list_history(limit=100)
 
 

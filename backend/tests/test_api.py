@@ -249,7 +249,7 @@ async def test_batch_info_and_cleanup_expired(client: AsyncClient, monkeypatch, 
 
 
 @pytest.mark.asyncio
-async def test_admin_token_protects_settings_and_history_deletes(client: AsyncClient):
+async def test_admin_token_protects_settings_and_history_privacy(client: AsyncClient, monkeypatch):
     prev = settings.admin_token
     settings.admin_token = "super-secret-admin-key"
     try:
@@ -257,6 +257,9 @@ async def test_admin_token_protects_settings_and_history_deletes(client: AsyncCl
         assert s_get.status_code == 200
         assert s_get.json()["admin_required"] is True
         assert "super-secret-admin-key" not in s_get.text
+
+        unauth_hist = await client.get("/api/history")
+        assert unauth_hist.status_code == 401
 
         unauth = await client.put(
             "/api/settings",
@@ -266,6 +269,32 @@ async def test_admin_token_protects_settings_and_history_deletes(client: AsyncCl
 
         unauth_del = await client.delete("/api/history")
         assert unauth_del.status_code == 401
+
+        # Public download completes without writing visitor URLs into shared server history
+        def fake_download(**kwargs):
+            job_dir: Path = kwargs["job_dir"]
+            job_dir.mkdir(parents=True, exist_ok=True)
+            out = job_dir / "private.mp4"
+            out.write_bytes(b"private-bytes")
+            return out, "Private Video", "mp4", None
+
+        monkeypatch.setattr("app.job_manager.download_media_sync", fake_download)
+        dl_res = await client.post(
+            "/api/download",
+            json={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "mode": "video"},
+        )
+        assert dl_res.status_code == 200
+        job_id = dl_res.json()["job_id"]
+        assert len(job_id) == 32
+        for _ in range(30):
+            prog = await client.get(f"/api/progress/{job_id}?stream=0")
+            if prog.json()["status"] == "completed":
+                break
+            await asyncio.sleep(0.05)
+
+        auth_hist = await client.get("/api/history", headers={"X-Admin-Token": "super-secret-admin-key"})
+        assert auth_hist.status_code == 200
+        assert auth_hist.json() == []
 
         auth = await client.put(
             "/api/settings",
@@ -281,4 +310,19 @@ async def test_admin_token_protects_settings_and_history_deletes(client: AsyncCl
         assert auth_del.status_code == 200
     finally:
         settings.admin_token = prev
+
+
+@pytest.mark.asyncio
+async def test_cookies_file_never_mutated_by_ytdlp_calls(tmp_path: Path):
+    from app.ytdlp_service import _open_ytdlp
+
+    cookie_file = tmp_path / "master_cookies.txt"
+    original = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tFALSE\t0\tSID\tkeep-me\n"
+    cookie_file.write_text(original, encoding="utf-8")
+
+    with _open_ytdlp({"quiet": True, "cookiefile": str(cookie_file)}) as ydl:
+        # Simulate yt-dlp clearing its cookiejar before exit/save_cookies
+        ydl.cookiejar.clear()
+
+    assert cookie_file.read_text(encoding="utf-8") == original
 

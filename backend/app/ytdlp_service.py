@@ -5,7 +5,9 @@ import logging
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable
@@ -112,9 +114,30 @@ def _base_ytdlp_opts() -> dict[str, Any]:
         opts["ffmpeg_location"] = ffmpeg_bin
     cookie_file = _active_cookies_path()
     if cookie_file is not None:
-        # Passed directly to yt-dlp; never logged or returned in API responses
+        # Passed via an isolated temporary copy in _open_ytdlp; never logged or exposed
         opts["cookiefile"] = str(cookie_file)
     return opts
+
+
+@contextmanager
+def _open_ytdlp(opts: dict[str, Any]):
+    """
+    Open a YoutubeDL session using an isolated temporary copy of cookiefile so
+    concurrent requests or Set-Cookie responses never overwrite or corrupt the
+    master cookies.txt file.
+    """
+    call_opts = dict(opts)
+    src_cookie = call_opts.get("cookiefile")
+    if src_cookie and Path(src_cookie).is_file():
+        with tempfile.TemporaryDirectory(prefix="gt_ck_") as ck_dir:
+            tmp_cookie = Path(ck_dir) / "cookies.txt"
+            shutil.copy2(src_cookie, tmp_cookie)
+            call_opts["cookiefile"] = str(tmp_cookie)
+            with yt_dlp.YoutubeDL(call_opts) as ydl:
+                yield ydl
+    else:
+        with yt_dlp.YoutubeDL(call_opts) as ydl:
+            yield ydl
 
 
 def _is_youtube_playlist_url(url: str) -> bool:
@@ -367,7 +390,7 @@ def _extract_with_yt_fallback(opts: dict[str, Any], url: str, *, download: bool)
     or cookie/TV-client reload errors, retry with compatible fallback player clients.
     """
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
+        with _open_ytdlp(opts) as ydl:
             return ydl.extract_info(url, download=download)
     except Exception as exc:
         lower = str(exc).lower()
@@ -381,7 +404,7 @@ def _extract_with_yt_fallback(opts: dict[str, Any], url: str, *, download: bool)
             fallback_opts["extractor_args"] = {
                 "youtube": {"player_client": ["android_vr", "tv_simply", "ios"]}
             }
-            with yt_dlp.YoutubeDL(fallback_opts) as ydl:
+            with _open_ytdlp(fallback_opts) as ydl:
                 return ydl.extract_info(url, download=download)
 
         if has_cookies and (
@@ -398,13 +421,22 @@ def _extract_with_yt_fallback(opts: dict[str, Any], url: str, *, download: bool)
                 "youtube": {"player_client": ["web_safari", "web"]}
             }
             try:
-                with yt_dlp.YoutubeDL(fallback_opts) as ydl:
+                with _open_ytdlp(fallback_opts) as ydl:
                     return ydl.extract_info(url, download=download)
             except Exception:
-                # 2) If cookies rotated/expired, retry without cookies (succeeds on clean/residential IPs)
+                # 2) If cookies rotated/expired, retry without cookies on default client
                 no_cookie_opts = {k: v for k, v in opts.items() if k != "cookiefile"}
-                with yt_dlp.YoutubeDL(no_cookie_opts) as ydl:
-                    return ydl.extract_info(url, download=download)
+                try:
+                    with _open_ytdlp(no_cookie_opts) as ydl:
+                        return ydl.extract_info(url, download=download)
+                except Exception:
+                    # 3) Final cookie-free mobile/TV client fallback
+                    no_cookie_fallback = dict(no_cookie_opts)
+                    no_cookie_fallback["extractor_args"] = {
+                        "youtube": {"player_client": ["android_vr", "tv_simply", "ios"]}
+                    }
+                    with _open_ytdlp(no_cookie_fallback) as ydl:
+                        return ydl.extract_info(url, download=download)
 
         raise
 
@@ -663,7 +695,7 @@ def _download_subtitle_sync(url: str, job_dir: Path, lang: str) -> tuple[Path, s
             "outtmpl": str(job_dir / "%(title).80s.%(ext)s"),
         }
     )
-    with yt_dlp.YoutubeDL(opts) as ydl:
+    with _open_ytdlp(opts) as ydl:
         info = ydl.extract_info(url, download=True)
 
     srt_files = list(job_dir.glob("*.srt"))
@@ -864,7 +896,7 @@ def download_carousel_zip_sync(
     if item_indices:
         opts["playlist_items"] = ",".join(str(i) for i in item_indices)
 
-    with yt_dlp.YoutubeDL(opts) as ydl:
+    with _open_ytdlp(opts) as ydl:
         info = ydl.extract_info(url, download=True)
 
     # Also save any image-only slides that yt-dlp might skip if carousel mixes video + photo

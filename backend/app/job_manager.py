@@ -262,16 +262,19 @@ class JobManager:
             job.completed_at = time.time()
             self._notify(job)
 
-            await add_history_entry(
-                url=job.url,
-                platform=job.platform,
-                title=final_title,
-                thumbnail=thumb,
-                quality=job.quality,
-                mode=job.mode,
-                ext=out_ext,
-                filesize=job.filesize,
-            )
+            # Public deployments (GRAMTUBE_ADMIN_TOKEN set) keep zero server-side download logs
+            # so visitor activity stays strictly private to their own browser.
+            if not settings.admin_token.strip():
+                await add_history_entry(
+                    url=job.url,
+                    platform=job.platform,
+                    title=final_title,
+                    thumbnail=thumb,
+                    quality=job.quality,
+                    mode=job.mode,
+                    ext=out_ext,
+                    filesize=job.filesize,
+                )
         except Exception as exc:
             _, friendly = map_ytdlp_error(exc)
             logger.warning("Job %s failed: %s", job.job_id, sanitize_log_message(str(exc)))
@@ -318,4 +321,4 @@ job_manager = JobManager()
 
 
 def new_job_id() -> str:
-    return uuid.uuid4().hex[:16]
+    return uuid.uuid4().hex

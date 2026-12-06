@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   fetchBatchMediaInfo,
@@ -11,6 +11,7 @@ import {
   startDownloadJob,
   startZipDownloadJob,
 } from "@/lib/api";
+import { recordLocalHistory } from "@/lib/localHistory";
 import type {
   BatchInfoItem,
   DownloadRequestPayload,
@@ -52,6 +53,8 @@ function HomeContent() {
   const [batchResults, setBatchResults] = useState<BatchInfoItem[]>([]);
   const [jobs, setJobs] = useState<JobStatusResponse[]>([]);
   const [defaultQuality, setDefaultQuality] = useState("1080p");
+  const jobMetaRef = useRef<Map<string, { url: string; platform: "youtube" | "instagram" }>>(new Map());
+  const recordedJobsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     // Pre-warm backend (wakes free-tier Render instance while user pastes a link)
@@ -145,10 +148,17 @@ function HomeContent() {
     ]);
   };
 
+  const inferPlatform = (url: string): "youtube" | "instagram" =>
+    url.toLowerCase().includes("instagram") ? "instagram" : "youtube";
+
   const handleStartDownload = async (payload: DownloadRequestPayload) => {
     setError(null);
     try {
       const res = await startDownloadJob(payload);
+      jobMetaRef.current.set(res.job_id, {
+        url: payload.url,
+        platform: inferPlatform(payload.url),
+      });
       enqueueJob(
         res.job_id,
         payload.title_override || "preparing slip...",
@@ -164,6 +174,10 @@ function HomeContent() {
     setError(null);
     try {
       const res = await startZipDownloadJob(url, undefined, title);
+      jobMetaRef.current.set(res.job_id, {
+        url,
+        platform: "instagram",
+      });
       enqueueJob(res.job_id, title || "instagram carousel", "all (zip)", "carousel_zip");
     } catch (err) {
       setError(formatReceiptError(err instanceof Error ? err.message : "couldn't start zip."));
@@ -176,6 +190,12 @@ function HomeContent() {
       const created = await startBatchDownloadJobs(items);
       created.forEach((job, idx) => {
         const item = items[idx];
+        if (item?.url) {
+          jobMetaRef.current.set(job.job_id, {
+            url: item.url,
+            platform: inferPlatform(item.url),
+          });
+        }
         enqueueJob(
           job.job_id,
           item?.title_override || "queued slip",
@@ -190,6 +210,22 @@ function HomeContent() {
 
   const handleJobUpdate = useCallback((next: JobStatusResponse) => {
     setJobs((prev) => prev.map((j) => (j.job_id === next.job_id ? next : j)));
+    if (next.status === "completed" && !recordedJobsRef.current.has(next.job_id)) {
+      recordedJobsRef.current.add(next.job_id);
+      const meta = jobMetaRef.current.get(next.job_id);
+      const dotIdx = next.filename ? next.filename.lastIndexOf(".") : -1;
+      const ext = dotIdx > -1 && next.filename ? next.filename.slice(dotIdx + 1).toLowerCase() : "mp4";
+      recordLocalHistory({
+        url: meta?.url || "",
+        platform: next.platform || meta?.platform || "youtube",
+        title: next.title || next.filename || "media",
+        thumbnail: null,
+        quality: next.quality || next.mode || "best",
+        mode: next.mode || "video",
+        ext,
+        filesize: next.filesize,
+      });
+    }
   }, []);
 
   const handleDismissJob = (jobId: string) => {

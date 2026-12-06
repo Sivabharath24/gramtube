@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { clearAllHistory, deleteHistoryItem, fetchHistory } from "@/lib/api";
+import {
+  clearLocalHistory,
+  getLocalHistory,
+  removeLocalHistoryItem,
+} from "@/lib/localHistory";
 import type { HistoryEntry } from "@/lib/types";
 
 function formatSize(bytes: number | null): string {
@@ -14,47 +18,34 @@ function formatSize(bytes: number | null): string {
 export default function HistoryPage() {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchHistory()
-      .then((data) => setEntries(data))
-      .finally(() => setLoading(false));
+    setEntries(getLocalHistory());
+    setLoading(false);
   }, []);
 
-  const handleDelete = async (id: number) => {
-    setError(null);
-    try {
-      await deleteHistoryItem(id);
-      setEntries((prev) => prev.filter((item) => item.id !== id));
-    } catch (err) {
-      setError(err instanceof Error ? err.message.toLowerCase() : "could not delete.");
-    }
+  const handleDelete = (id: number) => {
+    setEntries(removeLocalHistoryItem(id));
   };
 
-  const handleClear = async () => {
-    setError(null);
-    try {
-      await clearAllHistory();
-      setEntries([]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message.toLowerCase() : "could not clear history.");
-    }
+  const handleClear = () => {
+    clearLocalHistory();
+    setEntries([]);
   };
 
   return (
     <div className="space-y-6 text-xs">
-      {error && (
-        <div className="border border-dashed border-[var(--ink)] p-2.5 text-xs text-[var(--ink)]">
-          [ERR] {error} (unlock in settings)
-        </div>
-      )}
       <div className="flex items-baseline justify-between gap-3">
         <div>
           <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
             RECEIPT SPIKE ({entries.length})
           </p>
-          <p className="mt-1 text-sm text-[var(--ink)]">past prints.</p>
+          <p className="mt-1 text-sm text-[var(--ink)]">
+            past prints.{" "}
+            <span className="text-[11px] text-[var(--muted)]">
+              private to this browser.
+            </span>
+          </p>
         </div>
 
         {entries.length > 0 && (
@@ -123,12 +114,14 @@ export default function HistoryPage() {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2 pt-0.5">
-                    <Link
-                      href={`/?url=${encodeURIComponent(entry.url)}`}
-                      className="rounded-[2px] border border-[var(--ink)] px-2 py-0.5 text-[11px] text-[var(--ink)] hover:bg-[var(--ink)] hover:text-[var(--paper)] transition-colors"
-                    >
-                      [reprint]
-                    </Link>
+                    {entry.url && (
+                      <Link
+                        href={`/?url=${encodeURIComponent(entry.url)}`}
+                        className="rounded-[2px] border border-[var(--ink)] px-2 py-0.5 text-[11px] text-[var(--ink)] hover:bg-[var(--ink)] hover:text-[var(--paper)] transition-colors"
+                      >
+                        [reprint]
+                      </Link>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleDelete(entry.id)}

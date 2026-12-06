@@ -36,7 +36,13 @@ export default function SettingsPage() {
     const existing = getStoredAdminToken();
     if (existing) {
       setAdminToken(existing);
-      setAdminUnlocked(true);
+      verifyAdminToken(existing)
+        .then(() => setAdminUnlocked(true))
+        .catch(() => {
+          setStoredAdminToken("");
+          setAdminToken("");
+          setAdminUnlocked(false);
+        });
     }
     fetchSettings()
       .then((data) => {
@@ -48,6 +54,8 @@ export default function SettingsPage() {
         setNotice(err instanceof Error ? err.message.toLowerCase() : "could not load settings.")
       );
   }, []);
+
+  const canManageServer = !settings?.admin_required || adminUnlocked;
 
   const handleUnlockAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -190,40 +198,44 @@ export default function SettingsPage() {
         </div>
 
         <p className="leading-relaxed text-[var(--muted)]">
-          needed for instagram stories or age-gated youtube links. stored locally on the server, never logged or returned.
+          needed for instagram stories or age-gated youtube links. stored on the server, never logged or returned.
         </p>
 
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".txt,text/plain"
-            onChange={(e) => handleCookiesUpload(e.target.files?.[0])}
-            className="hidden"
-          />
-          <button
-            type="button"
-            disabled={uploadingCookies}
-            onClick={() => fileInputRef.current?.click()}
-            className="rounded-[2px] bg-[var(--accent)] px-3 py-1.5 text-[11px] font-medium text-[var(--accent-ink)] hover:opacity-90 disabled:opacity-45 cursor-pointer"
-          >
-            {uploadingCookies
-              ? "uploading..."
-              : settings?.cookies_configured
-              ? "replace cookies.txt"
-              : "upload cookies.txt"}
-          </button>
-
-          {settings?.cookies_configured && (
+        {canManageServer ? (
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".txt,text/plain"
+              onChange={(e) => handleCookiesUpload(e.target.files?.[0])}
+              className="hidden"
+            />
             <button
               type="button"
-              onClick={handleDeleteCookies}
-              className="text-[11px] text-[var(--muted)] underline underline-offset-4 hover:text-[var(--ink)] cursor-pointer"
+              disabled={uploadingCookies}
+              onClick={() => fileInputRef.current?.click()}
+              className="rounded-[2px] bg-[var(--accent)] px-3 py-1.5 text-[11px] font-medium text-[var(--accent-ink)] hover:opacity-90 disabled:opacity-45 cursor-pointer"
             >
-              remove
+              {uploadingCookies
+                ? "uploading..."
+                : settings?.cookies_configured
+                ? "replace cookies.txt"
+                : "upload cookies.txt"}
             </button>
-          )}
-        </div>
+
+            {settings?.cookies_configured && (
+              <button
+                type="button"
+                onClick={handleDeleteCookies}
+                className="text-[11px] text-[var(--muted)] underline underline-offset-4 hover:text-[var(--ink)] cursor-pointer"
+              >
+                remove
+              </button>
+            )}
+          </div>
+        ) : (
+          <p className="text-[11px] text-[var(--muted)]">[admin only — unlock above to manage]</p>
+        )}
       </section>
 
       {/* Preferences */}
@@ -240,8 +252,9 @@ export default function SettingsPage() {
             <span className="text-[var(--muted)]">preferred quality</span>
             <select
               value={defaultQuality}
+              disabled={!canManageServer}
               onChange={(e) => setDefaultQuality(e.target.value)}
-              className="border-b border-dashed border-[var(--border)] bg-[var(--paper)] py-1 text-right text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+              className="border-b border-dashed border-[var(--border)] bg-[var(--paper)] py-1 text-right text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none disabled:opacity-60"
             >
               {QUALITY_OPTIONS.map((q) => (
                 <option key={q} value={q}>
@@ -256,9 +269,10 @@ export default function SettingsPage() {
             <input
               type="text"
               value={filenameTemplate}
+              disabled={!canManageServer}
               onChange={(e) => setFilenameTemplate(e.target.value)}
               placeholder="{title} - {quality}"
-              className="w-full border-b border-dashed border-[var(--border)] bg-transparent py-1 text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+              className="w-full border-b border-dashed border-[var(--border)] bg-transparent py-1 text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none disabled:opacity-60"
             />
             <span className="block text-[10px] text-[var(--muted)]">
               tokens: {"{title}"} {"{quality}"} {"{platform}"}
@@ -266,13 +280,15 @@ export default function SettingsPage() {
           </label>
         </div>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-[2px] border border-[var(--ink)] px-3 py-1.5 text-[11px] text-[var(--ink)] hover:bg-[var(--ink)] hover:text-[var(--paper)] transition-colors cursor-pointer"
-        >
-          {saving ? "saving..." : "[save preferences]"}
-        </button>
+        {canManageServer && (
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-[2px] border border-[var(--ink)] px-3 py-1.5 text-[11px] text-[var(--ink)] hover:bg-[var(--ink)] hover:text-[var(--paper)] transition-colors cursor-pointer"
+          >
+            {saving ? "saving..." : "[save preferences]"}
+          </button>
+        )}
       </form>
 
       {/* Engine */}
@@ -286,14 +302,16 @@ export default function SettingsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={updatingYtdlp}
-          onClick={handleUpdateYtdlp}
-          className="rounded-[2px] bg-[var(--accent)] px-3 py-1.5 text-[11px] font-medium text-[var(--accent-ink)] hover:opacity-90 disabled:opacity-45 cursor-pointer"
-        >
-          {updatingYtdlp ? "updating..." : "update yt-dlp"}
-        </button>
+        {canManageServer && (
+          <button
+            type="button"
+            disabled={updatingYtdlp}
+            onClick={handleUpdateYtdlp}
+            className="rounded-[2px] bg-[var(--accent)] px-3 py-1.5 text-[11px] font-medium text-[var(--accent-ink)] hover:opacity-90 disabled:opacity-45 cursor-pointer"
+          >
+            {updatingYtdlp ? "updating..." : "update yt-dlp"}
+          </button>
+        )}
       </section>
 
       {/* Backend API Endpoint Override (handy on GitHub Pages) */}
