@@ -326,3 +326,23 @@ async def test_cookies_file_never_mutated_by_ytdlp_calls(tmp_path: Path):
 
     assert cookie_file.read_text(encoding="utf-8") == original
 
+
+def test_proxy_setting_and_log_redaction():
+    from app.errors import map_ytdlp_error, sanitize_log_message
+    from app.ytdlp_service import _base_ytdlp_opts
+
+    prev_proxy = settings.proxy_url
+    settings.proxy_url = "http://alice:supersecret@proxy.example.com:8080"
+    try:
+        opts = _base_ytdlp_opts()
+        assert opts["proxy"] == "http://alice:supersecret@proxy.example.com:8080"
+        sanitized = sanitize_log_message("Proxy connect failed: http://alice:supersecret@proxy.example.com:8080")
+        assert "supersecret" not in sanitized
+        assert "[REDACTED]@proxy.example.com:8080" in sanitized
+    finally:
+        settings.proxy_url = prev_proxy
+
+    code, msg = map_ytdlp_error(RuntimeError("File exceeds this server's 1500 MB memory limit."))
+    assert code == 413
+    assert "1500 MB" in msg
+

@@ -117,6 +117,9 @@ def _base_ytdlp_opts() -> dict[str, Any]:
     ffmpeg_bin = _resolve_ffmpeg_path()
     if ffmpeg_bin:
         opts["ffmpeg_location"] = ffmpeg_bin
+    proxy = settings.proxy_url.strip()
+    if proxy:
+        opts["proxy"] = proxy
     cookie_file = _active_cookies_path()
     if cookie_file is not None:
         # Passed via an isolated temporary copy in _open_ytdlp; never logged or exposed
@@ -761,6 +764,15 @@ def download_media_sync(
         return out_path, title, out_ext, None
 
     def _hook(d: dict[str, Any]) -> None:
+        if settings.max_download_mb > 0 and d.get("status") == "downloading":
+            limit_bytes = settings.max_download_mb * 1024 * 1024
+            total = int(d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
+            downloaded = int(d.get("downloaded_bytes") or 0)
+            if total > limit_bytes or downloaded > limit_bytes:
+                raise RuntimeError(
+                    f"File exceeds this server's {settings.max_download_mb} MB memory limit. "
+                    "Try 1080p/720p or trim a shorter clip."
+                )
         progress_callback(d)
 
     outtmpl = str(job_dir / "media_%(autonumber)s.%(ext)s")
@@ -857,6 +869,8 @@ def download_media_sync(
             info = _extract_with_yt_fallback(opts, url, download=True)
             break
         except Exception as exc:
+            if "exceeds this server's" in str(exc).lower():
+                raise
             last_err = exc
             logger.warning("Format attempt '%s' failed; trying fallback if available.", fmt_expr)
             continue

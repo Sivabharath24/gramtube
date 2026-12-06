@@ -4,11 +4,13 @@ import re
 
 
 _SENSITIVE_COOKIE_RE = re.compile(r"(cookie|sessionid|csrf|authorization)[^\n]*", re.IGNORECASE)
+_SENSITIVE_PROXY_AUTH_RE = re.compile(r"(https?|socks5h?)://([^:@\s]+):([^@\s]+)@", re.IGNORECASE)
 
 
 def sanitize_log_message(message: str) -> str:
-    """Ensure cookie contents or headers are never leaked into logs or responses."""
-    return _SENSITIVE_COOKIE_RE.sub("[REDACTED]", message)
+    """Ensure cookie contents, headers, or proxy credentials are never leaked into logs or responses."""
+    cleaned = _SENSITIVE_PROXY_AUTH_RE.sub(r"\1://[REDACTED]@", message)
+    return _SENSITIVE_COOKIE_RE.sub("[REDACTED]", cleaned)
 
 
 def map_ytdlp_error(exc: Exception) -> tuple[int, str]:
@@ -18,6 +20,9 @@ def map_ytdlp_error(exc: Exception) -> tuple[int, str]:
     """
     raw = str(exc)
     lower = raw.lower()
+
+    if "exceeds this server's" in lower or "memory limit" in lower:
+        return 413, raw
 
     if "private video" in lower or "this video is private" in lower or "is private" in lower:
         return 403, "This video is private and cannot be downloaded."

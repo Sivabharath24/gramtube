@@ -13,6 +13,8 @@ services:
         value: /app/data
       - key: GRAMTUBE_MAX_CONCURRENT_DOWNLOADS
         value: "1"
+      - key: GRAMTUBE_MAX_DOWNLOAD_MB
+        value: "1500"
       - key: GRAMTUBE_CORS_ORIGINS
         value: https://sivabharath24.github.io,http://localhost:3000
       - key: GRAMTUBE_ADMIN_TOKEN

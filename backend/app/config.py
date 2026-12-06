@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     admin_token: str = ""
     cookies_b64: str = ""
+    proxy_url: str = ""
+    max_download_mb: int = 0  # 0 = unlimited; set e.g. 1500 on 512 MB containers
 
     model_config = SettingsConfigDict(
         env_prefix="GRAMTUBE_",
