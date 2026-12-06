@@ -103,7 +103,12 @@ def _base_ytdlp_opts() -> dict[str, Any]:
         "socket_timeout": 25,
         "retries": 3,
         "fragment_retries": 3,
+        "buffersize": 65536,
         "nocheckcertificate": False,
+        # Keep ffmpeg memory footprint safe for 512 MB cloud containers
+        "postprocessor_args": {
+            "ffmpeg": ["-threads", "1", "-max_muxing_queue_size", "512"],
+        },
         # Enable Deno (Docker/Render) and Node.js as JS runtimes for YouTube EJS extraction
         "js_runtimes": {"deno": {}, "node": {}},
         # Allow yt-dlp to fetch the official EJS challenge solver script if needed for all HD/4K formats
@@ -598,18 +603,31 @@ def _trim_with_ffmpeg(
 
     ffmpeg_bin = _resolve_ffmpeg_path() or "ffmpeg"
 
-    # Attempt 1: stream copy (fast, lossless)
-    cmd_copy = [ffmpeg_bin, "-y", *time_args, "-i", str(input_path), "-c", "copy", str(trimmed_path)]
+    # Attempt 1: stream copy (fast, lossless, minimal RAM)
+    cmd_copy = [ffmpeg_bin, "-y", "-threads", "1", *time_args, "-i", str(input_path), "-c", "copy", str(trimmed_path)]
     proc = subprocess.run(cmd_copy, capture_output=True, text=True)
     if proc.returncode == 0 and trimmed_path.is_file() and trimmed_path.stat().st_size > 0:
         input_path.unlink(missing_ok=True)
         return trimmed_path
 
-    # Attempt 2: re-encode for frame-accurate trim
+    # Attempt 2: low-memory single-thread re-encode for frame-accurate trim
     if is_audio:
-        codec_args = ["-vn"]
+        codec_args = ["-threads", "1", "-vn"]
     else:
-        codec_args = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac"]
+        codec_args = [
+            "-threads",
+            "1",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-tune",
+            "zerolatency",
+            "-crf",
+            "21",
+            "-c:a",
+            "aac",
+        ]
     cmd_reencode = [ffmpeg_bin, "-y", *time_args, "-i", str(input_path), *codec_args, str(trimmed_path)]
     proc2 = subprocess.run(cmd_reencode, capture_output=True, text=True)
     if proc2.returncode == 0 and trimmed_path.is_file() and trimmed_path.stat().st_size > 0:
